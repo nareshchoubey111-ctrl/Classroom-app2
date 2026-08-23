@@ -3,18 +3,35 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Classroom Portal</title>
+    <title>Classroom Portal with Video & Chat</title>
+    <!-- Load Jitsi External API for Video/Audio/Screen Share -->
+    <script src="https://meet.jit.si/external_api.js"></script>
     <style>
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f4f7f6; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
-        .container { background: white; padding: 2rem; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); width: 100%; max-width: 400px; text-align: center; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f4f7f6; margin: 0; padding: 20px; display: flex; justify-content: center; align-items: center; min-height: 90vh; }
+        .container { background: white; padding: 1.5rem; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); width: 100%; max-width: 900px; text-align: center; }
         h2 { color: #333; margin-top: 0; }
-        button { background: #007bff; color: white; border: none; padding: 10px 20px; margin: 10px 0; border-radius: 5px; cursor: pointer; width: 100%; font-size: 16px; }
+        button { background: #007bff; color: white; border: none; padding: 10px 20px; margin: 10px 0; border-radius: 5px; cursor: pointer; font-size: 16px; }
         button:hover { background: #0056b3; }
-        input { width: 90%; padding: 10px; margin: 10px 0; border: 1px solid #ccc; border-radius: 5px; font-size: 16px; }
+        input { width: 80%; padding: 10px; margin: 10px 0; border: 1px solid #ccc; border-radius: 5px; font-size: 16px; }
         .hidden { display: none; }
-        .student-list { text-align: left; margin-top: 20px; padding: 0; list-style: none; max-height: 200px; overflow-y: auto; }
-        .student-list li { background: #e9ecef; margin-bottom: 5px; padding: 10px; border-radius: 5px; }
         .error { color: red; font-size: 14px; display: none; }
+
+        /* Classroom Grid Layout */
+        .classroom-grid { display: flex; flex-direction: column; gap: 15px; margin-top: 15px; }
+        @media (min-width: 768px) { .classroom-grid { flex-direction: row; } }
+        
+        #jitsi-container { flex: 2; height: 400px; background: #000; border-radius: 8px; overflow: hidden; }
+        
+        /* Chat Box Styles */
+        .chat-box { flex: 1; display: flex; flex-direction: column; background: #e9ecef; border-radius: 8px; padding: 10px; height: 380px; }
+        .chat-messages { flex: 1; overflow-y: auto; text-align: left; background: #fff; padding: 10px; border-radius: 5px; margin-bottom: 10px; font-size: 14px; }
+        .chat-messages p { margin: 5px 0; word-wrap: break-word; }
+        .chat-input-group { display: flex; gap: 5px; }
+        .chat-input-group input { width: 70%; margin: 0; }
+        .chat-input-group button { width: 30%; margin: 0; padding: 10px 5px; }
+        
+        .student-list { text-align: left; background: #f8f9fa; padding: 10px; border-radius: 5px; max-height: 100px; overflow-y: auto; list-style: none; margin: 10px 0; }
+        .student-list li { padding: 4px; border-bottom: 1px solid #ddd; }
     </style>
 </head>
 <body>
@@ -22,7 +39,7 @@
 <div class="container">
     <!-- Role Selection -->
     <div id="view-role">
-        <h2>Join Session</h2>
+        <h2>Join Classroom</h2>
         <button onclick="window.showView('view-student-join')">I am a Student</button>
         <button onclick="window.showView('view-teacher-login')" style="background: #6c757d;">I am a Teacher</button>
     </div>
@@ -36,14 +53,6 @@
         <button onclick="window.showView('view-role')" style="background: transparent; color: #007bff;">Back</button>
     </div>
 
-    <!-- Teacher Dashboard -->
-    <div id="view-teacher-dash" class="hidden">
-        <h2>Teacher Dashboard</h2>
-        <p>Students currently in session:</p>
-        <ul id="student-list" class="student-list"></ul>
-        <button onclick="window.clearClass()" style="background: #dc3545; margin-top: 20px;">Clear Class List</button>
-    </div>
-
     <!-- Student Join -->
     <div id="view-student-join" class="hidden">
         <h2>Student Join</h2>
@@ -52,14 +61,34 @@
         <button onclick="window.showView('view-role')" style="background: transparent; color: #007bff;">Back</button>
     </div>
 
-    <!-- Student Waiting Area -->
-    <div id="view-student-waiting" class="hidden">
-        <h2>You're In!</h2>
-        <p>Welcome to the class. Please wait for the teacher to begin.</p>
+    <!-- Active Class Dashboard (Teacher & Student Shared Interface) -->
+    <div id="view-classroom" class="hidden">
+        <h2 id="user-welcome">Classroom Portal</h2>
+        
+        <div class="classroom-grid">
+            <!-- Video / Camera / Screen Share Frame -->
+            <div id="jitsi-container"></div>
+
+            <!-- Real-Time Firebase Chat -->
+            <div class="chat-box">
+                <div id="chat-messages" class="chat-messages"></div>
+                <div class="chat-input-group">
+                    <input type="text" id="chat-input" placeholder="Type a message...">
+                    <button onclick="window.sendMessage()">Send</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="teacher-controls" class="hidden" style="margin-top: 15px;">
+            <h3>Teacher Controls</h3>
+            <p>Joined Students:</p>
+            <ul id="student-list" class="student-list"></ul>
+            <button onclick="window.clearClass()" style="background: #dc3545;">Clear Student List</button>
+        </div>
     </div>
 </div>
 
-<!-- Firebase Modular SDK via browser CDN -->
+<!-- Firebase Integration -->
 <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getFirestore, doc, updateDoc, arrayUnion, onSnapshot, setDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
@@ -75,34 +104,105 @@
         measurementId: "G-GTZXK1TZQS"
     };
 
-    // Initialize Firebase and Firestore
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
     const classRef = doc(db, "sessions", "current_class");
 
-    // Ensure session document exists on start
-    setDoc(classRef, { students: [] }, { merge: true });
+    let currentUser = "";
+    let jitsiApi = null;
 
-    // Switch between UI screens
+    // Ensure session document exists
+    setDoc(classRef, { students: [], messages: [] }, { merge: true });
+
+    // UI View Switching
     window.showView = function(viewId) {
-        const views = ['view-role', 'view-teacher-login', 'view-teacher-dash', 'view-student-join', 'view-student-waiting'];
+        const views = ['view-role', 'view-teacher-login', 'view-student-join', 'view-classroom'];
         views.forEach(v => document.getElementById(v).classList.add('hidden'));
         document.getElementById(viewId).classList.remove('hidden');
     };
 
-    // Teacher Login Logic
+    // Teacher Login
     window.teacherLogin = function() {
         const password = document.getElementById('teacher-pass').value;
-        if (password === 'admin') { // Teacher password is "admin"
+        if (password === 'admin') {
             document.getElementById('login-error').style.display = 'none';
-            window.showView('view-teacher-dash');
+            currentUser = "Teacher";
+            document.getElementById('user-welcome').textContent = "Teacher Dashboard";
+            document.getElementById('teacher-controls').classList.remove('hidden');
             
-            // Listen to Firestore real-time updates
-            onSnapshot(classRef, (docSnap) => {
-                const list = document.getElementById('student-list');
+            window.showView('view-classroom');
+            startVideoConference("Teacher");
+            listenToFirebase();
+        } else {
+            document.getElementById('login-error').style.display = 'block';
+        }
+    };
+
+    // Student Join
+    window.studentJoin = async function() {
+        const name = document.getElementById('student-name').value;
+        if (!name.trim()) return;
+
+        currentUser = name;
+        document.getElementById('user-welcome').textContent = "Welcome, " + name;
+
+        try {
+            await updateDoc(classRef, { students: arrayUnion(name) });
+            window.showView('view-classroom');
+            startVideoConference(name);
+            listenToFirebase();
+        } catch (error) {
+            console.error("Error joining:", error);
+            alert("Could not connect to Firebase.");
+        }
+    };
+
+    // Embedded Video, Voice & Screen Share Engine
+    function startVideoConference(displayName) {
+        const domain = "meet.jit.si";
+        const options = {
+            roomName: "ClassroomApp_UniqueSession_2026",
+            width: "100%",
+            height: "100%",
+            parentNode: document.querySelector('#jitsi-container'),
+            userInfo: { displayName: displayName },
+            configOverwrite: {
+                startWithAudioMuted: false,
+                startWithVideoMuted: false
+            },
+            interfaceConfigOverwrite: {
+                TOOLBAR_BUTTONS: [
+                    'microphone', 'camera', 'desktop', 'fullscreen',
+                    'raisehand', 'tileview'
+                ]
+            }
+        };
+        jitsiApi = new JitsiMeetExternalAPI(domain, options);
+    }
+
+    // Listen to Firebase Chat and Student Roster
+    function listenToFirebase() {
+        onSnapshot(classRef, (docSnap) => {
+            const data = docSnap.data();
+            if (!data) return;
+
+            // Update Chat
+            const chatBox = document.getElementById('chat-messages');
+            chatBox.innerHTML = '';
+            if (data.messages) {
+                data.messages.forEach(msg => {
+                    const p = document.createElement('p');
+                    p.innerHTML = `<strong>${msg.sender}:</strong> ${msg.text}`;
+                    chatBox.appendChild(p);
+                });
+                chatBox.scrollTop = chatBox.scrollHeight;
+            }
+
+            // Update Student List (for Teacher)
+            const list = document.getElementById('student-list');
+            if (list) {
                 list.innerHTML = '';
-                const data = docSnap.data();
-                if (data && data.students && data.students.length > 0) {
+                if (data.students && data.students.length > 0) {
                     data.students.forEach(student => {
                         const li = document.createElement('li');
                         li.textContent = student;
@@ -111,35 +211,30 @@
                 } else {
                     list.innerHTML = '<li>No students joined yet.</li>';
                 }
-            });
-        } else {
-            document.getElementById('login-error').style.display = 'block';
-        }
-    };
-
-    // Student Join Logic
-    window.studentJoin = async function() {
-        const name = document.getElementById('student-name').value;
-        if (!name.trim()) return;
-
-        try {
-            await updateDoc(classRef, {
-                students: arrayUnion(name)
-            });
-            window.showView('view-student-waiting');
-        } catch (error) {
-            console.error("Error joining class:", error);
-            alert("Could not connect. Ensure Firestore Database is set to 'Test Mode' in Firebase Console.");
-        }
-    };
-
-    // Teacher Clear List Logic
-    window.clearClass = async function() {
-        await updateDoc(classRef, {
-            students: []
+            }
         });
+    }
+
+    // Send Real-Time Text Message
+    window.sendMessage = async function() {
+        const input = document.getElementById('chat-input');
+        const text = input.value.trim();
+        if (!text) return;
+
+        await updateDoc(classRef, {
+            messages: arrayUnion({
+                sender: currentUser,
+                text: text,
+                timestamp: Date.now()
+            })
+        });
+        input.value = '';
+    };
+
+    // Clear Class Roster
+    window.clearClass = async function() {
+        await updateDoc(classRef, { students: [], messages: [] });
     };
 </script>
 </body>
 </html>
-
