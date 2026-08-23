@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Classroom Portal</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f4f7f6; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .container { background: white; padding: 2rem; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); width: 100%; max-width: 400px; text-align: center; }
+        h2 { color: #333; margin-top: 0; }
+        button { background: #007bff; color: white; border: none; padding: 10px 20px; margin: 10px 0; border-radius: 5px; cursor: pointer; width: 100%; font-size: 16px; }
+        button:hover { background: #0056b3; }
+        input { width: 90%; padding: 10px; margin: 10px 0; border: 1px solid #ccc; border-radius: 5px; font-size: 16px; }
+        .hidden { display: none; }
+        .student-list { text-align: left; margin-top: 20px; padding: 0; list-style: none; max-height: 200px; overflow-y: auto; }
+        .student-list li { background: #e9ecef; margin-bottom: 5px; padding: 10px; border-radius: 5px; }
+        .error { color: red; font-size: 14px; display: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- Role Selection -->
+    <div id="view-role">
+        <h2>Join Session</h2>
+        <button onclick="window.showView('view-student-join')">I am a Student</button>
+        <button onclick="window.showView('view-teacher-login')" style="background: #6c757d;">I am a Teacher</button>
+    </div>
+
+    <!-- Teacher Login -->
+    <div id="view-teacher-login" class="hidden">
+        <h2>Teacher Login</h2>
+        <input type="password" id="teacher-pass" placeholder="Enter Password (admin)">
+        <p id="login-error" class="error">Incorrect password.</p>
+        <button onclick="window.teacherLogin()">Login</button>
+        <button onclick="window.showView('view-role')" style="background: transparent; color: #007bff;">Back</button>
+    </div>
+
+    <!-- Teacher Dashboard -->
+    <div id="view-teacher-dash" class="hidden">
+        <h2>Teacher Dashboard</h2>
+        <p>Students currently in session:</p>
+        <ul id="student-list" class="student-list"></ul>
+        <button onclick="window.clearClass()" style="background: #dc3545; margin-top: 20px;">Clear Class List</button>
+    </div>
+
+    <!-- Student Join -->
+    <div id="view-student-join" class="hidden">
+        <h2>Student Join</h2>
+        <input type="text" id="student-name" placeholder="Enter your full name">
+        <button onclick="window.studentJoin()">Join Class</button>
+        <button onclick="window.showView('view-role')" style="background: transparent; color: #007bff;">Back</button>
+    </div>
+
+    <!-- Student Waiting Area -->
+    <div id="view-student-waiting" class="hidden">
+        <h2>You're In!</h2>
+        <p>Welcome to the class. Please wait for the teacher to begin.</p>
+    </div>
+</div>
+
+<!-- Firebase Modular SDK via browser CDN -->
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getFirestore, doc, updateDoc, arrayUnion, onSnapshot, setDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+    // Your Firebase Configuration
+    const firebaseConfig = {
+        apiKey: "AIzaSyBGL7vdRT5SasURQyVmDwJQsXpM2mfkSbk",
+        authDomain: "classroom-app-b6b75.firebaseapp.com",
+        projectId: "classroom-app-b6b75",
+        storageBucket: "classroom-app-b6b75.firebasestorage.app",
+        messagingSenderId: "39093653514",
+        appId: "1:39093653514:web:bd9636f095bab3025acff3",
+        measurementId: "G-GTZXK1TZQS"
+    };
+
+    // Initialize Firebase and Firestore
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const classRef = doc(db, "sessions", "current_class");
+
+    // Ensure session document exists on start
+    setDoc(classRef, { students: [] }, { merge: true });
+
+    // Switch between UI screens
+    window.showView = function(viewId) {
+        const views = ['view-role', 'view-teacher-login', 'view-teacher-dash', 'view-student-join', 'view-student-waiting'];
+        views.forEach(v => document.getElementById(v).classList.add('hidden'));
+        document.getElementById(viewId).classList.remove('hidden');
+    };
+
+    // Teacher Login Logic
+    window.teacherLogin = function() {
+        const password = document.getElementById('teacher-pass').value;
+        if (password === 'admin') { // Teacher password is "admin"
+            document.getElementById('login-error').style.display = 'none';
+            window.showView('view-teacher-dash');
+            
+            // Listen to Firestore real-time updates
+            onSnapshot(classRef, (docSnap) => {
+                const list = document.getElementById('student-list');
+                list.innerHTML = '';
+                const data = docSnap.data();
+                if (data && data.students && data.students.length > 0) {
+                    data.students.forEach(student => {
+                        const li = document.createElement('li');
+                        li.textContent = student;
+                        list.appendChild(li);
+                    });
+                } else {
+                    list.innerHTML = '<li>No students joined yet.</li>';
+                }
+            });
+        } else {
+            document.getElementById('login-error').style.display = 'block';
+        }
+    };
+
+    // Student Join Logic
+    window.studentJoin = async function() {
+        const name = document.getElementById('student-name').value;
+        if (!name.trim()) return;
+
+        try {
+            await updateDoc(classRef, {
+                students: arrayUnion(name)
+            });
+            window.showView('view-student-waiting');
+        } catch (error) {
+            console.error("Error joining class:", error);
+            alert("Could not connect. Ensure Firestore Database is set to 'Test Mode' in Firebase Console.");
+        }
+    };
+
+    // Teacher Clear List Logic
+    window.clearClass = async function() {
+        await updateDoc(classRef, {
+            students: []
+        });
+    };
+</script>
+</body>
+</html>
+
